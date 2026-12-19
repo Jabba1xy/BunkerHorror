@@ -3,11 +3,7 @@ package ui;
 import config.GameConstants;
 import domain.enums.StalkerState;
 import domain.enums.TileType;
-import domain.model.BunkerMap;
-import domain.model.KeyItem;
-import domain.model.LevelConfig;
-import domain.model.Player;
-import domain.model.Stalker;
+import domain.model.*;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.Image;
@@ -30,6 +26,8 @@ public class GameRenderer {
     private final Image keyImage;
     private final Image closedDoorImage;
     private final Image openDoorImage;
+    private final Image wardrobeImage;
+    private final Image trapImage;
 
     public GameRenderer(Canvas canvas) {
         this.canvas = canvas;
@@ -38,6 +36,8 @@ public class GameRenderer {
         this.keyImage = loadImage("/images/key.png");
         this.closedDoorImage = loadImage("/images/closed_door.png");
         this.openDoorImage = loadImage("/images/open_door.png");
+        this.wardrobeImage = loadImage("/images/wardrobe.png");
+        this.trapImage = loadImage("/images/trap.png");
     }
     private Image loadImage(String resourcePath) {
         try (InputStream stream = getClass().getResourceAsStream(resourcePath)) {
@@ -131,11 +131,11 @@ public class GameRenderer {
         // Draw noise ripple when sprinting
         double px = width / 2.0;
         double py = height / 2.0;
-        if (player.isSprinting()) {
+        if (player.isSprinting() || player.isTrapped()) {
             double effectiveNoiseTiles = GameConstants.SPRINT_NOISE_RADIUS
                     + (player.getKeysCollected() * GameConstants.STALKER_HEARING_BOOST_PER_KEY);
             double noisePx = effectiveNoiseTiles * tileSize;
-            gc.setStroke(Color.rgb(255, 165, 0, 0.22));
+            gc.setStroke(player.isTrapped() ? Color.rgb(255, 50, 50, 0.35) : Color.rgb(255, 165, 0, 0.22));
             gc.setLineWidth(2);
             gc.strokeOval(px - noisePx, py - noisePx, noisePx * 2, noisePx * 2);
             gc.setLineWidth(1);
@@ -163,19 +163,80 @@ public class GameRenderer {
                 gc.fillOval(sx - sr, sy - sr, diameter, diameter);
             }
         }
-
         // Draw subtle aim cone preview
         double coneRadius = 180.0 * zoom;
         double angleDeg = -Math.toDegrees(player.getFacingAngle());
         gc.setFill(Color.rgb(255, 245, 200, 0.14));
         gc.fillArc(px - coneRadius, py - coneRadius, coneRadius * 2, coneRadius * 2, angleDeg - 28, 56, ArcType.ROUND);
 
-        // Draw Player
-        double r = GameConstants.PLAYER_RADIUS * tileSize;
-        gc.setFill(Color.CORNFLOWERBLUE);
-        gc.fillOval(px - r, py - r, r * 2, r * 2);
-        gc.setStroke(Color.WHITE);
-        gc.strokeOval(px - r, py - r, r * 2, r * 2);
+        // Draw Hiding Wardrobes
+        double maxWardrobeHeight = 30.0 * zoom;
+        HidingSpot nearbySpot = null;
+
+        for (HidingSpot spot : map.getHidingSpots()) {
+            double wx = spot.getX() * tileSize + cameraOffsetX;
+            double wy = spot.getY() * tileSize + cameraOffsetY;
+
+            if (wardrobeImage != null && wardrobeImage.getHeight() > 0) {
+                double aspect = wardrobeImage.getWidth() / wardrobeImage.getHeight();
+                double drawH = maxWardrobeHeight;
+                double drawW = drawH * aspect;
+                gc.drawImage(wardrobeImage, wx - drawW / 2.0, wy - drawH / 2.0, drawW, drawH);
+            } else {
+                gc.setFill(Color.SADDLEBROWN);
+                gc.fillRect(wx - 12 * zoom, wy - 14 * zoom, 24 * zoom, 28 * zoom);
+            }
+
+            if (Math.hypot(spot.getX() - player.getX(), spot.getY() - player.getY()) <= 1.4) {
+                nearbySpot = spot;
+            }
+        }
+        // Only draw the player's body when NOT inside a wardrobe
+        if (!player.isHiding()) {
+            double r = GameConstants.PLAYER_RADIUS * tileSize;
+            gc.setFill(Color.CORNFLOWERBLUE);
+            gc.fillOval(px - r, py - r, r * 2, r * 2);
+            gc.setStroke(Color.WHITE);
+            gc.strokeOval(px - r, py - r, r * 2, r * 2);
+        }
+        // Draw interaction prompt when near or inside a wardrobe
+        if (player.isHiding() || nearbySpot != null) {
+            String prompt = player.isHiding() ? "[LEFT CLICK TO EXIT]" : "[LEFT CLICK TO HIDE]";
+            gc.setFill(Color.rgb(0, 0, 0, 0.75));
+            gc.fillRoundRect(px - 88, py - 42 * zoom, 176, 22, 6, 6);
+            gc.setFill(Color.LIGHTYELLOW);
+            gc.setFont(Font.font("Consolas", FontWeight.BOLD, 12));
+            gc.fillText(prompt, px - 76, py - 27 * zoom);
+        }
+        // Draw Stalker Traps
+        double maxTrapSize = (GameConstants.TRAP_RADIUS * 2.2) * tileSize;
+        for (domain.model.Trap trap : map.getTraps()) {
+            double tx = trap.getX() * tileSize + cameraOffsetX;
+            double ty = trap.getY() * tileSize + cameraOffsetY;
+
+            if (trapImage != null && trapImage.getHeight() > 0) {
+                double aspect = trapImage.getWidth() / trapImage.getHeight();
+                double drawH = maxTrapSize;
+                double drawW = drawH * aspect;
+                gc.drawImage(trapImage, tx - drawW / 2.0, ty - drawH / 2.0, drawW, drawH);
+            } else {
+                double trapRadiusPx = GameConstants.TRAP_RADIUS * tileSize;
+                gc.setFill(trap.isTriggered() ? Color.rgb(200, 40, 40, 0.85) : Color.rgb(55, 60, 68, 0.90));
+                gc.fillOval(tx - trapRadiusPx, ty - trapRadiusPx, trapRadiusPx * 2, trapRadiusPx * 2);
+                gc.setStroke(trap.isTriggered() ? Color.RED : Color.SILVER);
+                gc.strokeOval(tx - trapRadiusPx, ty - trapRadiusPx, trapRadiusPx * 2, trapRadiusPx * 2);
+            }
+        }
+        if (player.isTrapped()) {
+            String trapPrompt = "TRAPPED! TAP [SPACE] (" + player.getTapsRemaining() + ")";
+            gc.setFill(Color.rgb(120, 0, 0, 0.88));
+            gc.fillRoundRect(px - 105, py - 46 * zoom, 210, 24, 6, 6);
+            gc.setStroke(Color.RED);
+            gc.strokeRoundRect(px - 105, py - 46 * zoom, 210, 24, 6, 6);
+            gc.setFill(Color.WHITE);
+            gc.setFont(Font.font("Consolas", FontWeight.BOLD, 13));
+            gc.fillText(trapPrompt, px - 94, py - 30 * zoom);
+        }
 
         renderDangerVignette(width, height, nearestStalkerDist, heartbeatPulse);
         renderHud(map, player, stalkers, currentLevel, gameWon, width, height, allKeysCollected);
@@ -246,7 +307,7 @@ public class GameRenderer {
             gc.fillRect(0, 0, width, height);
             gc.setFill(Color.LIGHTGREEN);
             gc.setFont(Font.font("Consolas", FontWeight.BOLD, 42));
-            gc.fillText("ALL 5 FLOORS CLEARED!", width / 2.0 - 220, height / 2.0 - 10);
+            gc.fillText("ALL 10 FLOORS CLEARED!", width / 2.0 - 220, height / 2.0 - 10);
             gc.setFill(Color.WHITE);
             gc.setFont(Font.font("Consolas", FontWeight.NORMAL, 18));
             gc.fillText("Press R to play again from Floor 1", width / 2.0 - 165, height / 2.0 + 30);
@@ -256,7 +317,7 @@ public class GameRenderer {
         double width = canvas.getWidth();
         double height = canvas.getHeight();
 
-        // 1. Dark atmospheric background
+        // Dark atmospheric background
         gc.setFill(Color.rgb(10, 12, 16));
         gc.fillRect(0, 0, width, height);
 
@@ -269,22 +330,22 @@ public class GameRenderer {
         gc.setFill(bgGlow);
         gc.fillRect(0, 0, width, height);
 
-        // 2. Title
+        // Title
         gc.setFill(Color.CRIMSON);
         gc.setFont(Font.font("Consolas", FontWeight.BOLD, 64));
         gc.fillText("BUNKER HORROR", width / 2.0 - 245, 175);
 
         gc.setFill(Color.LIGHTGRAY);
         gc.setFont(Font.font("Consolas", FontWeight.NORMAL, 18));
-        gc.fillText("SCAVENGE THE KEYCARDS. ESCAPE ALL 5 FLOORS. DO NOT GET CAUGHT.", width / 2.0 - 310, 215);
+        gc.fillText("SCAVENGE THE KEYCARDS. ESCAPE ALL 10 FLOORS. DO NOT GET CAUGHT.", width / 2.0 - 310, 215);
 
-        // 3. Draw Stalker sprite preview in the center (if loaded)
+        // Draw Stalker sprite preview in the center (if loaded)
         if (stalkerImage != null) {
             double previewSize = 76;
             gc.drawImage(stalkerImage, width / 2.0 - previewSize / 2.0, 255, previewSize, previewSize);
         }
 
-        // 4. Controls card
+        // Controls card
         double boxW = 500;
         double boxH = 165;
         double boxX = width / 2.0 - boxW / 2.0;
@@ -306,13 +367,13 @@ public class GameRenderer {
         gc.fillText("Mouse Scroll   : Zoom camera in / out", boxX + 24, boxY + 110);
         gc.fillText("R / ESC        : Restart run / Return to menu", boxX + 24, boxY + 134);
 
-        // 5. Pulsing Start Prompt
+        // Pulsing Start Prompt
         double pulseAlpha = 0.55 + 0.45 * Math.sin(timeSeconds * 4.0);
         gc.setFill(Color.rgb(255, 255, 255, pulseAlpha));
         gc.setFont(Font.font("Consolas", FontWeight.BOLD, 24));
         gc.fillText("[ CLICK OR PRESS ENTER TO PLAY ]", width / 2.0 - 215, 595);
 
-        // 6. Smaller Exit Hint below it
+        // Smaller Exit Hint below it
         gc.setFill(Color.GRAY);
         gc.setFont(Font.font("Consolas", FontWeight.NORMAL, 15));
         gc.fillText("Press escape to exit", width / 2.0 - 85, 628);

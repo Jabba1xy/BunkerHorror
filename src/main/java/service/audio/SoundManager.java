@@ -9,6 +9,7 @@ public class SoundManager {
     private final AudioClip keyPickupSound;
     private final AudioClip doorOpenSound;
     private final AudioClip heartbeatSound;
+    private final AudioClip trapSnapSound;
 
     private double heartbeatTimer = 0.0;
     private double heartbeatPulse = 0.0;
@@ -18,6 +19,7 @@ public class SoundManager {
         this.keyPickupSound = loadClip("/sounds/pickup_key.wav", 0.80);
         this.doorOpenSound = loadClip("/sounds/door_open.wav", 0.7);
         this.heartbeatSound = loadClip("/sounds/heartbeat.wav", 1.0);
+        this.trapSnapSound = loadClip("/sounds/bear_trap.wav", 0.90);
     }
     private AudioClip loadClip(String resourcePath, double volume) {
         URL url = getClass().getResource(resourcePath);
@@ -83,6 +85,12 @@ public class SoundManager {
             doorOpenSound.play();
         }
     }
+    public void playTrapSnap() {
+        if (trapSnapSound != null) {
+            trapSnapSound.stop();
+            trapSnapSound.play();
+        }
+    }
     public void stopAllSounds() {
         heartbeatTimer = 0.0;
         heartbeatPulse = 0.0;
@@ -90,6 +98,7 @@ public class SoundManager {
         if (alertSound != null) alertSound.stop();
         if (keyPickupSound != null) keyPickupSound.stop();
         if (doorOpenSound != null) doorOpenSound.stop();
+        if (trapSnapSound != null) trapSnapSound.stop();
     }
 
 }

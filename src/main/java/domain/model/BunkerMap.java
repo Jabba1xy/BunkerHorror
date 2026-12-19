@@ -2,6 +2,7 @@ package domain.model;
 
 import domain.enums.TileType;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -10,17 +11,20 @@ public class BunkerMap {
     private final int height;
     private final TileType[][] grid;
     private final List<Room> rooms;
+    private final List<HidingSpot> hidingSpots;
     private final List<KeyItem> keys;
+    private final List<Trap> traps = new ArrayList<>();
     private final double spawnX;
     private final double spawnY;
 
     public BunkerMap(int width, int height, TileType[][] grid, List<Room> rooms,
-                     List<KeyItem> keys, double spawnX, double spawnY) {
+                     List<KeyItem> keys, List<HidingSpot> hidingSpots, double spawnX, double spawnY) {
         this.width = width;
         this.height = height;
         this.grid = grid;
         this.rooms = List.copyOf(rooms);
         this.keys = List.copyOf(keys);
+        this.hidingSpots = List.copyOf(hidingSpots);
         this.spawnX = spawnX;
         this.spawnY = spawnY;
     }
@@ -57,11 +61,38 @@ public class BunkerMap {
         }
         return true;
     }
+    public boolean canPlaceTrapAt(double tx, double ty) {
+        if (traps.size() >= config.GameConstants.MAX_ACTIVE_TRAPS) {
+            return false;
+        }
+        // Prevent placing directly on exit gate or overlapping another trap
+        if (getTile((int) Math.floor(tx), (int) Math.floor(ty)) == domain.enums.TileType.EXIT_GATE) {
+            return false;
+        }
+        for (Trap existing : traps) {
+            if (Math.hypot(existing.getX() - tx, existing.getY() - ty) < 1.5) {
+                return false;
+            }
+        }
+        return true;
+    }
 
+    public List<HidingSpot> getHidingSpots() {
+        return Collections.unmodifiableList(hidingSpots);
+    }
+    public List<Trap> getTraps() { return Collections.unmodifiableList(traps); }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
     public List<Room> getRooms() { return rooms; }
     public List<KeyItem> getKeys() { return Collections.unmodifiableList(keys); }
     public double getSpawnX() { return spawnX; }
     public double getSpawnY() { return spawnY; }
+    public void addTrap(Trap trap) {
+        if (traps.size() < config.GameConstants.MAX_ACTIVE_TRAPS) {
+            traps.add(trap);
+        }
+    }
+    public void removeTrap(Trap trap) {
+        traps.remove(trap);
+    }
 }

@@ -136,7 +136,7 @@ public class BunkerHorrorApp extends Application {
                     player.update(deltaTime, inputHandler, bunkerMap, canvas.getWidth() / 2.0, canvas.getHeight() / 2.0);
 
                     for (Stalker stalker : stalkers) {
-                        stalker.update(deltaTime, bunkerMap, player);
+                        stalker.update(deltaTime, bunkerMap, player, currentLevel);
                         double dist = Math.hypot(stalker.getX() - player.getX(), stalker.getY() - player.getY());
                         if (dist < nearestStalkerDist) {
                             nearestStalkerDist = dist;

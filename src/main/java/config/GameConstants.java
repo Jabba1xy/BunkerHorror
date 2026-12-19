@@ -23,8 +23,8 @@ public final class GameConstants {
 
     // Stalker escalation per collected key card
     public static final double STALKER_BASE_SPEED_MULTIPLIER = 0.50; // Starts at 50% speed with 0 keys
-    public static final double STALKER_MAX_SPEED_MULTIPLIER = 1.60;
-    public static final double STALKER_SPEED_BOOST_PER_KEY = 0.18;  // +18% speed per key (+54% at 3 keys)
+    public static final double STALKER_MAX_SPEED_MULTIPLIER = 1.50;
+    public static final double STALKER_SPEED_BOOST_PER_KEY = 0.10;  // +10% speed per key
     public static final double STALKER_VISION_BOOST_PER_KEY = 1.5;  // +1.5 tiles vision range per key
     public static final double STALKER_HEARING_BOOST_PER_KEY = 1.5; // +1.5 tiles hearing range per key
 
@@ -45,4 +45,12 @@ public final class GameConstants {
     public static final double PAUSE_BTN_HEIGHT = 48;
     public static final double RESUME_BTN_Y = 330;
     public static final double EXIT_MENU_BTN_Y = 396;
+
+    // Stalker trap settings
+    public static final int MIN_TRAP_LEVEL = 5;              // Stalkers place traps on Floor 5+
+    public static final int MAX_ACTIVE_TRAPS = 10;            // Max 5 traps on the floor at once
+    public static final double TRAP_RADIUS = 0.35;           // Trigger radius in tiles
+    public static final double TRAP_PLACE_MIN_COOLDOWN = 10.0; // Min seconds between trap drops
+    public static final double TRAP_PLACE_MAX_COOLDOWN = 30.0; // Max seconds between trap drops
+    public static final int TRAP_TAPS_TO_ESCAPE = 8;         // Number of SPACE taps needed to break free
 }

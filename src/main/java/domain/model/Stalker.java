@@ -17,6 +17,7 @@ public class Stalker {
     private double repathTimer = 0.0;
     private double searchTimer = 0.0;
     private double alertSoundCooldown = 0.0;
+    private double trapCooldown;
     private SoundManager soundManager;
 
 
@@ -29,9 +30,13 @@ public class Stalker {
         this.pathfinder = pathfinder;
         this.random = random;
         this.soundManager = soundManager;
+        this.trapCooldown = random.nextDouble(
+                GameConstants.TRAP_PLACE_MIN_COOLDOWN,
+                GameConstants.TRAP_PLACE_MAX_COOLDOWN
+        );
     }
 
-    public void update(double deltaTime, BunkerMap map, Player player) {
+    public void update(double deltaTime, BunkerMap map, Player player, int currentLevel) {
         repathTimer -= deltaTime;
 
         int keys = player.getKeysCollected();
@@ -42,12 +47,16 @@ public class Stalker {
         double effectiveVision = GameConstants.STALKER_VISION_RANGE + (keys * GameConstants.STALKER_VISION_BOOST_PER_KEY);
         double hearingBonus = keys * GameConstants.STALKER_HEARING_BOOST_PER_KEY;
 
-        boolean canSeePlayer = LineOfSight.hasLineOfSight(
+        boolean rawLineOfSight = LineOfSight.hasLineOfSight(
                 map, x, y, player.getX(), player.getY(), effectiveVision
         );
+        // Hiding hides you completely, UNLESS the Stalker already had eyes on you in HUNT state
+        boolean canSeePlayer = rawLineOfSight && (!player.isHiding() || state == StalkerState.HUNT);
 
         double distToPlayer = Math.hypot(player.getX() - x, player.getY() - y);
-        double noiseRadius = player.isSprinting()
+
+        boolean makingLoudNoise = !player.isHiding() && (player.isSprinting() || player.isTrapped());
+        double noiseRadius = makingLoudNoise
                 ? GameConstants.SPRINT_NOISE_RADIUS + hearingBonus
                 : 0.0;
         boolean hearsPlayer = distToPlayer <= noiseRadius;
@@ -55,7 +64,7 @@ public class Stalker {
         alertSoundCooldown = Math.max(0.0, alertSoundCooldown - deltaTime);
         StalkerState previousState = state;
 
-        // 1. State Transitions
+        // State Transitions
         if (canSeePlayer) {
             state = StalkerState.HUNT;
             searchTimer = 4.0;
@@ -95,14 +104,14 @@ public class Stalker {
             }
         }
 
-        // 2. Pick a random room to patrol when idle
+        // Pick a random room to patrol when idle
         if (state == StalkerState.PATROL && currentPath.isEmpty()) {
             List<Room> rooms = map.getRooms();
             Room targetRoom = rooms.get(random.nextInt(rooms.size()));
             setPathTo(map, targetRoom.centerX() + 0.5, targetRoom.centerY() + 0.5);
         }
 
-        // 3. Move along current path (gets 10% faster per collected keycard)
+        // Move along current path (gets 10% faster per collected keycard)
         double baseSpeed = switch (state) {
             case PATROL -> GameConstants.STALKER_PATROL_SPEED;
             case INVESTIGATE -> GameConstants.STALKER_INVESTIGATE_SPEED;
@@ -110,10 +119,23 @@ public class Stalker {
         };
         followPath(deltaTime, baseSpeed * speedMultiplier);
 
-        // 4. Catch check
+        // Catch check
         if (distToPlayer < (GameConstants.PLAYER_RADIUS + GameConstants.STALKER_RADIUS) * 0.85) {
             player.kill();
         }
+
+        //  Placing trap
+        if (currentLevel >= GameConstants.MIN_TRAP_LEVEL) {
+            trapCooldown = Math.max(0.0, trapCooldown - deltaTime);
+            if (state == StalkerState.PATROL && trapCooldown <= 0.0 && map.canPlaceTrapAt(x, y)) {
+                map.addTrap(new Trap(x, y));
+                trapCooldown = random.nextDouble(
+                        GameConstants.TRAP_PLACE_MIN_COOLDOWN,
+                        GameConstants.TRAP_PLACE_MAX_COOLDOWN
+                );
+            }
+        }
+
     }
 
     private void setPathTo(BunkerMap map, double targetX, double targetY) {
